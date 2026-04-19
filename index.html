@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OPPA - 邊緣運算診間 AI 助理</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+        }
+        .animate-bounce-slow {
+            animation: bounce 3s infinite;
+        }
+        @keyframes bounce {
+            0%, 100% {
+                transform: translateY(-5%);
+                animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+            }
+            50% {
+                transform: translateY(0);
+                animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // ==========================================
+        // ▼ 設定區 (請在此處貼上您的網址) ▼
+        // ==========================================
+        // 遇到 "ERR_TOO_MANY_ACCEPT_CH_RESTARTS" 錯誤怎麼辦？
+        // 1. 請使用「無痕視窗」開啟 Google Apps Script。
+        // 2. 重新部署時，「誰可以存取 (Who has access)」務必選擇「任何人 (Anyone)」。
+        // 3. 複製新的 /exec 結尾網址貼在下方。
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbySeXKuYl_4Cn7mlJboVNE_wKHoRXELNun2-405FEuJbtwHD8GzMDbgF5ajOc3FlFLTvQ/exec"; 
+        // ==========================================
+
+        // --- ICON COMPONENTS (Inline SVG) ---
+        const Icon = ({ path, className }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                width="24" 
+                height="24" 
+                viewBox="0 0 24 24" 
+                fill="none" 
+                stroke="currentColor" 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className}
+            >
+                {path}
+            </svg>
+        );
+
+        const Icons = {
+            Shield: (props) => <Icon {...props} path={<><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></>} />,
+            Cpu: (props) => <Icon {...props} path={<><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3"/><path d="M15 1v3"/><path d="M9 20v3"/><path d="M15 20v3"/><path d="M20 9h3"/><path d="M20 14h3"/><path d="M1 9h3"/><path d="M1 14h3"/></>} />,
+            FileText: (props) => <Icon {...props} path={<><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></>} />,
+            Activity: (props) => <Icon {...props} path={<><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></>} />,
+            CheckCircle: (props) => <Icon {...props} path={<><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></>} />,
+            WifiOff: (props) => <Icon {...props} path={<><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></>} />,
+            Mic: (props) => <Icon {...props} path={<><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></>} />,
+            UserCheck: (props) => <Icon {...props} path={<><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></>} />,
+            ArrowRight: (props) => <Icon {...props} path={<><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></>} />,
+            Menu: (props) => <Icon {...props} path={<><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></>} />,
+            X: (props) => <Icon {...props} path={<><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>} />,
+            Database: (props) => <Icon {...props} path={<><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></>} />,
+            AlertTriangle: (props) => <Icon {...props} path={<><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></>} />,
+            XCircle: (props) => <Icon {...props} path={<><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></>} />,
+            FileHeart: (props) => <Icon {...props} path={<><path d="M4 22h14a2 2 0 0 0 2-2V7.5L14.5 2H6a2 2 0 0 0-2 2v4"/><path d="M14 2v6h6"/><path d="M10.29 10.7a2.43 2.43 0 0 0-2.66-.52c-.29.12-.56.31-.78.53l-.35.34-.35-.34a2.43 2.43 0 0 0-2.65-.53c-.3.12-.56.3-.79.53-.95.94-1 2.53.2 3.74L6.5 18l3.6-3.55c1.2-1.21 1.14-2.8.19-3.74Z"/></>} />,
+            BrainCircuit: (props) => <Icon {...props} path={<><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M9 13a4.5 4.5 0 0 0 3-4"/><path d="M6.003 5.125A3 3 0 0 1 19.5 8"/><path d="M12 18a4 4 0 0 0 4-3.464 4.004 4.004 0 0 0 3.787-4.253C19.538 7.955 17.7 6.75 15.769 7"/><path d="M12 13a4.5 4.5 0 0 0-3 4"/></>} />,
+            ClipboardPlus: (props) => <Icon {...props} path={<><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 14h6"/><path d="M12 11v6"/></>} />,
+            FileAudio: (props) => <Icon {...props} path={<><path d="M17.5 22h.5c.5 0 1-.2 1.4-.6.4-.4.6-.9.6-1.4V7.5L14.5 2H6c-.5 0-1 .2-1.4.6C4.2 3 4 3.5 4 4v3"/><polyline points="14 2 14 8 20 8"/><path d="M10 20v-1a2 2 0 1 1 4 0v1a2 2 0 1 1-4 0Z"/><path d="M6 20v-1a2 2 0 1 0-4 0v1a2 2 0 1 0 4 0Z"/><path d="M2 19v-3a6 6 0 0 1 12 0v3"/></>} />,
+            Users: (props) => <Icon {...props} path={<><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>} />,
+            Sparkles: (props) => <Icon {...props} path={<><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></>} />,
+        };
+
+        // --- MAIN APPLICATION ---
+        const OPPA_LandingPage = () => {
+            const [isMenuOpen, setIsMenuOpen] = useState(false);
+            const [formData, setFormData] = useState({
+                name: '',
+                clinic: '',
+                phone: '',
+                email: ''
+            });
+            const [formStatus, setFormStatus] = useState('idle'); // idle, submitting, success, error
+
+            useEffect(() => {
+                console.log("OPPA Landing Page Mounted");
+            }, []);
+
+            const handleInputChange = (e) => {
+                const { name, value } = e.target;
+                setFormData(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setFormStatus('submitting');
+
+                // 如果使用者沒有設定 GOOGLE_SCRIPT_URL，就使用模擬模式
+                if (!GOOGLE_SCRIPT_URL) {
+                    console.log("No Google Script URL provided. Running simulation.");
+                    // 模擬 1.5 秒延遲
+                    setTimeout(() => {
+                        console.log("Form Submitted (Simulation):", formData);
+                        setFormStatus('success');
+                        setFormData({ name: '', clinic: '', phone: '', email: '' });
+                    }, 1500);
+                    return;
+                }
+
+                // 準備傳送的資料 (FormData 格式)
+                const submitData = new FormData();
+                submitData.append('name', formData.name);
+                submitData.append('clinic', formData.clinic);
+                submitData.append('phone', formData.phone);
+                submitData.append('email', formData.email);
+
+                try {
+                    // 使用 fetch 發送 POST 請求到 Google Apps Script
+                    // mode: 'no-cors' 是關鍵，因為 Google Apps Script 不回傳標準 CORS header
+                    await fetch(GOOGLE_SCRIPT_URL, {
+                        method: 'POST',
+                        body: submitData,
+                        mode: 'no-cors' 
+                    });
+
+                    // 因為是 no-cors，我們無法讀取回應狀態，假設送出即成功
+                    setFormStatus('success');
+                    setFormData({ name: '', clinic: '', phone: '', email: '' });
+                    
+                } catch (error) {
+                    console.error("Submission error:", error);
+                    setFormStatus('error');
+                }
+            };
+
+            const scrollToSection = (id) => {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.scrollIntoView({ behavior: 'smooth' });
+                }
+                setIsMenuOpen(false);
+            };
+
+            return (
+                <div className="font-sans text-slate-800 bg-slate-50 min-h-screen flex flex-col">
+                    {/* Navigation */}
+                    <nav className="sticky top-0 z-50 bg-white/90 backdrop-blur-md shadow-sm border-b border-slate-100">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex justify-between items-center h-20">
+                                <div className="flex items-center space-x-2">
+                                    {/* Logo Image */}
+                                    <img 
+                                        src="oppa.png" 
+                                        alt="OPPA Logo" 
+                                        className="w-10 h-10 rounded-lg object-contain"
+                                        onError={(e) => {
+                                            // Fallback if image fails
+                                            e.target.onerror = null;
+                                            e.target.style.display = 'none';
+                                            e.target.nextSibling.style.display = 'flex';
+                                        }}
+                                    />
+                                    {/* Fallback Icon (Hidden by default unless image fails) */}
+                                    <div className="w-10 h-10 bg-teal-600 rounded-lg flex items-center justify-center hidden">
+                                        <Icons.Cpu className="text-white w-6 h-6" />
+                                    </div>
+                                    <span className="text-2xl font-bold text-slate-900 tracking-tight">OPPA<span className="text-teal-600">.AI</span></span>
+                                </div>
+                                
+                                {/* Desktop Menu */}
+                                <div className="hidden md:flex space-x-8 items-center">
+                                    <button onClick={() => scrollToSection('features')} className="text-slate-600 hover:text-teal-600 transition">功能特色</button>
+                                    <button onClick={() => scrollToSection('comparison')} className="text-slate-600 hover:text-teal-600 transition">競品比較</button>
+                                    <button onClick={() => scrollToSection('roadmap')} className="text-slate-600 hover:text-teal-600 transition">未來展望</button>
+                                    <button onClick={() => scrollToSection('pricing')} className="text-slate-600 hover:text-teal-600 transition">方案價格</button>
+                                    <button 
+                                        onClick={() => scrollToSection('contact')}
+                                        className="bg-teal-600 text-white px-6 py-2.5 rounded-full hover:bg-teal-700 transition shadow-md hover:shadow-lg font-medium"
+                                    >
+                                        預約免費展示
+                                    </button>
+                                </div>
+
+                                {/* Mobile Menu Button */}
+                                <div className="md:hidden">
+                                    <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="text-slate-600 p-2">
+                                        {isMenuOpen ? <Icons.X size={24} /> : <Icons.Menu size={24} />}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Mobile Menu Dropdown */}
+                        {isMenuOpen && (
+                            <div className="md:hidden bg-white border-t border-slate-100 p-4 space-y-4 shadow-lg">
+                                <button onClick={() => scrollToSection('features')} className="block w-full text-left py-2 text-slate-600">功能特色</button>
+                                <button onClick={() => scrollToSection('comparison')} className="block w-full text-left py-2 text-slate-600">競品比較</button>
+                                <button onClick={() => scrollToSection('roadmap')} className="block w-full text-left py-2 text-slate-600">未來展望</button>
+                                <button onClick={() => scrollToSection('pricing')} className="block w-full text-left py-2 text-slate-600">方案價格</button>
+                                <button onClick={() => scrollToSection('contact')} className="block w-full bg-teal-600 text-white py-3 rounded-lg text-center font-medium">預約展示</button>
+                            </div>
+                        )}
+                    </nav>
+
+                    {/* Hero Section */}
+                    <header className="relative overflow-hidden bg-gradient-to-br from-slate-50 to-teal-50/50 pt-20 pb-32">
+                        <div className="absolute top-0 right-0 -mr-20 -mt-20 w-96 h-96 bg-teal-100 rounded-full blur-3xl opacity-50"></div>
+                        <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-80 h-80 bg-blue-100 rounded-full blur-3xl opacity-50"></div>
+
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+                            <div className="grid md:grid-cols-2 gap-12 items-center">
+                                <div className="space-y-8">
+                                    <div className="inline-flex items-center space-x-2 bg-white px-4 py-2 rounded-full shadow-sm border border-slate-200">
+                                        <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                                        <span className="text-sm font-medium text-slate-600">資料 100% 本地端處理，絕不上雲端</span>
+                                    </div>
+                                    <h1 className="text-5xl md:text-6xl font-bold text-slate-900 leading-tight">
+                                        把目光還給病人<br />
+                                        <span className="text-teal-600">把病歷交給 OPPA</span>
+                                    </h1>
+                                    <p className="text-xl text-slate-600 leading-relaxed max-w-lg">
+                                        全台首創邊緣運算診間 AI 助理。自動生成 SOAP Note、即時比對健保規範。
+                                        不需改變看診習慣，即插即用。
+                                    </p>
+                                    <div className="flex flex-col sm:flex-row gap-4">
+                                        <button 
+                                            onClick={() => scrollToSection('contact')}
+                                            className="px-8 py-4 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition shadow-lg hover:shadow-xl flex items-center justify-center font-bold text-lg"
+                                        >
+                                            預約免費 Demo <Icons.ArrowRight className="ml-2 w-5 h-5" />
+                                        </button>
+                                        <button 
+                                            onClick={() => scrollToSection('features')}
+                                            className="px-8 py-4 bg-white text-slate-700 rounded-xl hover:bg-slate-50 transition border border-slate-200 shadow-sm flex items-center justify-center font-bold text-lg"
+                                        >
+                                            了解更多
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="relative">
+                                    <div className="relative rounded-2xl overflow-hidden shadow-2xl border-8 border-white bg-slate-800 aspect-video flex items-center justify-center group">
+                                        <img 
+                                            src="OPPA1.jpg" 
+                                            alt="OPPA 邊緣運算診間 AI 助理實體圖" 
+                                            className="w-full h-full object-cover transform transition duration-700 group-hover:scale-105"
+                                            onError={(e) => {
+                                                e.target.onerror = null;
+                                                e.target.src = "https://placehold.co/800x600/1e293b/2dd4bf?text=OPPA+Edge+AI+Box";
+                                            }}
+                                        />
+                                        <div className="absolute inset-0 bg-gradient-to-t from-slate-900/40 via-transparent to-transparent"></div>
+
+                                        <div className="absolute -right-6 top-10 bg-white p-4 rounded-xl shadow-xl border border-slate-100 w-48 animate-bounce-slow">
+                                            <div className="flex items-center space-x-3 mb-2">
+                                                <div className="p-2 bg-green-100 rounded-lg"><Icons.CheckCircle className="w-4 h-4 text-green-600"/></div>
+                                                <span className="text-xs font-bold text-slate-700">SOAP Note 生成</span>
+                                            </div>
+                                            <div className="space-y-2">
+                                                <div className="h-1.5 w-full bg-slate-100 rounded"></div>
+                                                <div className="h-1.5 w-3/4 bg-slate-100 rounded"></div>
+                                            </div>
+                                        </div>
+
+                                        <div className="absolute -left-6 bottom-10 bg-white p-4 rounded-xl shadow-xl border border-slate-100 w-52 animate-bounce-slow" style={{ animationDelay: '1.5s' }}>
+                                            <div className="flex items-center space-x-3 mb-2">
+                                                <div className="p-2 bg-blue-100 rounded-lg"><Icons.Shield className="w-4 h-4 text-blue-600"/></div>
+                                                <span className="text-xs font-bold text-slate-700">個資安全防護中</span>
+                                            </div>
+                                            <div className="text-[10px] text-slate-500">外部連線已阻斷，本地加密存儲。</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* Problem Section */}
+                    <section className="py-24 bg-white">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+                            <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">您是醫師，還是「打字高手」？</h2>
+                            <p className="text-lg text-slate-600 max-w-2xl mx-auto mb-16">
+                                根據調查，醫師平均花費 30% 以上的看診時間在輸入病歷，這不僅造成職業倦怠，更犧牲了醫病關係。
+                            </p>
+
+                            <div className="grid md:grid-cols-3 gap-8">
+                                <div className="p-8 rounded-2xl bg-slate-50 border border-slate-100 hover:shadow-lg transition group">
+                                    <div className="w-14 h-14 bg-red-100 rounded-xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition">
+                                        <Icons.UserCheck className="w-7 h-7 text-red-500" />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3">眼神接觸變少</h3>
+                                    <p className="text-slate-600">為了詳細記錄，不得不盯著螢幕打字，錯過了觀察病人神情的重要時刻。</p>
+                                </div>
+                                <div className="p-8 rounded-2xl bg-slate-50 border border-slate-100 hover:shadow-lg transition group">
+                                    <div className="w-14 h-14 bg-orange-100 rounded-xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition">
+                                        <Icons.FileText className="w-7 h-7 text-orange-500" />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3">下診後的文書地獄</h3>
+                                    <p className="text-slate-600">看診結束還要花大量時間補齊病歷、查詢最新的 Guideline，生活品質大打折扣。</p>
+                                </div>
+                                <div className="p-8 rounded-2xl bg-slate-50 border border-slate-100 hover:shadow-lg transition group">
+                                    <div className="w-14 h-14 bg-yellow-100 rounded-xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition">
+                                        <Icons.Activity className="w-7 h-7 text-yellow-600" />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3">健保核刪風險</h3>
+                                    <p className="text-slate-600">擔心開立的處方不符合最新的健保給付規定，導致做白工甚至被放大核刪。</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Features Section */}
+                    <section id="features" className="py-24 bg-slate-900 text-white relative overflow-hidden">
+                        <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(#2dd4bf 1px, transparent 1px)', backgroundSize: '30px 30px' }}></div>
+                        
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+                            <div className="text-center mb-20">
+                                <span className="text-teal-400 font-bold tracking-wider uppercase text-sm mb-2 block">Our Solution</span>
+                                <h2 className="text-3xl md:text-4xl font-bold mb-6">OPPA 核心功能特色</h2>
+                                <p className="text-slate-400 max-w-2xl mx-auto text-lg">
+                                    我們不只是一個軟體，而是一個即插即用的強大本地端邊緣運算盒。
+                                </p>
+                            </div>
+
+                            <div className="grid md:grid-cols-2 gap-12">
+                                <div className="flex gap-6">
+                                    <div className="flex-shrink-0">
+                                        <div className="w-16 h-16 bg-teal-500/10 rounded-2xl flex items-center justify-center border border-teal-500/20">
+                                            <Icons.Mic className="w-8 h-8 text-teal-400" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <h3 className="text-2xl font-bold mb-3">對話即病歷 (Speech to SOAP)</h3>
+                                        <p className="text-slate-400 leading-relaxed">
+                                            採用高精準度醫療語音模型，即時聆聽醫病對話，自動過濾閒聊，轉化為標準的 S.O.A.P. 格式病歷。支援台、中、英夾雜與醫學術語。
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-6">
+                                    <div className="flex-shrink-0">
+                                        <div className="w-16 h-16 bg-blue-500/10 rounded-2xl flex items-center justify-center border border-blue-500/20">
+                                            <Icons.Database className="w-8 h-8 text-blue-400" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <h3 className="text-2xl font-bold mb-3">Guideline 與健保雙重比對</h3>
+                                        <p className="text-slate-400 leading-relaxed">
+                                            內建最新臨床指引與健保資料庫。當生成處方建議時，系統即時提示是否符合適應症與給付標準，大幅降低核刪風險。
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-6">
+                                    <div className="flex-shrink-0">
+                                        <div className="w-16 h-16 bg-purple-500/10 rounded-2xl flex items-center justify-center border border-purple-500/20">
+                                            <Icons.WifiOff className="w-8 h-8 text-purple-400" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <h3 className="text-2xl font-bold mb-3">100% 斷網本地運算</h3>
+                                        <p className="text-slate-400 leading-relaxed">
+                                            這是我們最大的不同。OPPA 的所有運算都在診間的邊緣運算盒內完成。錄音檔不上傳雲端，病歷資料不離開診所，完全符合資安法規。
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-6">
+                                    <div className="flex-shrink-0">
+                                        <div className="w-16 h-16 bg-orange-500/10 rounded-2xl flex items-center justify-center border border-orange-500/20">
+                                            <Icons.Cpu className="w-8 h-8 text-orange-400" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <h3 className="text-2xl font-bold mb-3">即插即用 (Plug & Play)</h3>
+                                        <p className="text-slate-400 leading-relaxed">
+                                            不需要複雜的 IT 設定，不需要昂貴的伺服器機房。像連接滑鼠一樣簡單，插上電源與 USB ，立即開始工作。
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Comparison Section */}
+                    <section id="comparison" className="py-24 bg-slate-50 border-t border-slate-200">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="text-center mb-16">
+                                <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-6">為什麼聰明的醫師選擇 OPPA？</h2>
+                                <p className="text-xl text-slate-600 max-w-3xl mx-auto">
+                                    市面上的 AI 語音工具大多是「雲端版」，不僅隱藏資安風險，長期下來的使用成本更是驚人。
+                                </p>
+                            </div>
+
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse rounded-2xl overflow-hidden shadow-xl bg-white">
+                                    <thead>
+                                        <tr className="bg-slate-900 text-white">
+                                            <th className="p-6 text-lg font-bold w-1/4">比較項目</th>
+                                            <th className="p-6 text-lg font-bold w-1/3 bg-teal-700 relative">
+                                                OPPA 本地端 AI
+                                                <div className="absolute top-0 right-0 bg-yellow-400 text-slate-900 text-xs font-bold px-2 py-1 rounded-bl-lg">RECOMMENDED</div>
+                                            </th>
+                                            <th className="p-6 text-lg font-bold w-1/3 text-slate-400">一般市售雲端 AI</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        <tr className="hover:bg-slate-50 transition">
+                                            <td className="p-6 font-bold text-slate-700 flex items-center">
+                                                <Icons.Shield className="w-5 h-5 mr-2 text-teal-600"/> 資料存放位置
+                                            </td>
+                                            <td className="p-6 bg-teal-50/30">
+                                                <div className="flex items-center text-teal-800 font-bold">
+                                                    <Icons.CheckCircle className="w-5 h-5 mr-2 text-teal-600" />
+                                                    100% 診所本地端 (Safe)
+                                                </div>
+                                                <p className="text-sm text-slate-500 mt-1 pl-7">病歷個資絕不出門，符合法規</p>
+                                            </td>
+                                            <td className="p-6">
+                                                <div className="flex items-center text-slate-500">
+                                                    <Icons.AlertTriangle className="w-5 h-5 mr-2 text-red-400" />
+                                                    公有雲端伺服器 (Risky)
+                                                </div>
+                                                <p className="text-sm text-slate-400 mt-1 pl-7">錄音檔上傳第三方，風險不可控</p>
+                                            </td>
+                                        </tr>
+                                        <tr className="hover:bg-slate-50 transition">
+                                            <td className="p-6 font-bold text-slate-700 flex items-center">
+                                                <Icons.Activity className="w-5 h-5 mr-2 text-teal-600"/> 計費模式
+                                            </td>
+                                            <td className="p-6 bg-teal-50/30">
+                                                <div className="flex items-center text-teal-800 font-bold">
+                                                    <Icons.CheckCircle className="w-5 h-5 mr-2 text-teal-600" />
+                                                    軟體固定月費 / 硬體買斷制
+                                                </div>
+                                                <p className="text-sm text-slate-500 mt-1 pl-7">無限使用，無隱藏費用，越用越划算</p>
+                                            </td>
+                                            <td className="p-6">
+                                                <div className="flex items-center text-slate-500">
+                                                    <Icons.XCircle className="w-5 h-5 mr-2 text-red-400" />
+                                                    按分鐘/時數計費
+                                                </div>
+                                                <p className="text-sm text-slate-400 mt-1 pl-7">看診越久付越多，成本難以預估</p>
+                                            </td>
+                                        </tr>
+                                        <tr className="hover:bg-slate-50 transition">
+                                            <td className="p-6 font-bold text-slate-700 flex items-center">
+                                                <Icons.WifiOff className="w-5 h-5 mr-2 text-teal-600"/> 網路需求
+                                            </td>
+                                            <td className="p-6 bg-teal-50/30">
+                                                <div className="flex items-center text-teal-800 font-bold">
+                                                    <Icons.CheckCircle className="w-5 h-5 mr-2 text-teal-600" />
+                                                    斷網也能用
+                                                </div>
+                                                <p className="text-sm text-slate-500 mt-1 pl-7">不受網路波動影響，穩定性高</p>
+                                            </td>
+                                            <td className="p-6">
+                                                <div className="flex items-center text-slate-500">
+                                                    <Icons.XCircle className="w-5 h-5 mr-2 text-red-400" />
+                                                    必須全程連網
+                                                </div>
+                                                <p className="text-sm text-slate-400 mt-1 pl-7">斷網即停擺，影響看診流程</p>
+                                            </td>
+                                        </tr>
+                                        <tr className="hover:bg-slate-50 transition">
+                                            <td className="p-6 font-bold text-slate-700 flex items-center">
+                                                <Icons.Database className="w-5 h-5 mr-2 text-teal-600"/> 健保整合
+                                            </td>
+                                            <td className="p-6 bg-teal-50/30 rounded-bl-2xl">
+                                                <div className="flex items-center text-teal-800 font-bold">
+                                                    <Icons.CheckCircle className="w-5 h-5 mr-2 text-teal-600" />
+                                                    內建健保資料庫比對
+                                                </div>
+                                                <p className="text-sm text-slate-500 mt-1 pl-7">主動提示給付規範，減少核刪</p>
+                                            </td>
+                                            <td className="p-6">
+                                                <div className="flex items-center text-slate-500">
+                                                    <Icons.XCircle className="w-5 h-5 mr-2 text-red-400" />
+                                                    無 / 僅一般逐字稿
+                                                </div>
+                                                <p className="text-sm text-slate-400 mt-1 pl-7">需自行人工查詢比對，效率低</p>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Roadmap Section */}
+                    <section id="roadmap" className="py-24 bg-white relative overflow-hidden">
+                        <div className="absolute top-0 right-0 w-64 h-64 bg-teal-50 rounded-full blur-3xl opacity-60 -mr-20 -mt-20"></div>
+                        <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-50 rounded-full blur-3xl opacity-60 -ml-20 -mb-20"></div>
+
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+                            <div className="text-center mb-16">
+                                <div className="inline-flex items-center px-4 py-2 rounded-full bg-slate-100 text-slate-600 text-sm font-semibold mb-6">
+                                    <Icons.Sparkles className="w-4 h-4 mr-2 text-teal-500" /> Coming Soon
+                                </div>
+                                <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-6">持續進化，未來更多可能</h2>
+                                <p className="text-xl text-slate-600 max-w-3xl mx-auto">
+                                    OPPA 不只是一個工具，而是您忠實的 AI 夥伴。我們持續開發新功能，致力於解決醫療現場的每一個痛點。
+                                </p>
+                            </div>
+
+                            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+                                <div className="bg-white p-8 rounded-2xl border border-slate-100 shadow-lg hover:shadow-xl transition duration-300 hover:-translate-y-1 group">
+                                    <div className="w-14 h-14 bg-red-50 rounded-xl flex items-center justify-center mb-6 group-hover:bg-red-100 transition">
+                                        <Icons.FileHeart className="w-7 h-7 text-red-500" />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3 group-hover:text-teal-600 transition">一鍵生成衛教單張</h3>
+                                    <p className="text-slate-500 leading-relaxed">
+                                        根據診斷結果與處方，自動列印個人化衛教資訊（如高血脂飲食建議），提升病患照護品質與滿意度。
+                                    </p>
+                                </div>
+
+                                <div className="bg-white p-8 rounded-2xl border border-slate-100 shadow-lg hover:shadow-xl transition duration-300 hover:-translate-y-1 group">
+                                    <div className="w-14 h-14 bg-indigo-50 rounded-xl flex items-center justify-center mb-6 group-hover:bg-indigo-100 transition">
+                                        <Icons.BrainCircuit className="w-7 h-7 text-indigo-500" />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3 group-hover:text-teal-600 transition">聯邦學習系統</h3>
+                                    <p className="text-slate-500 leading-relaxed">
+                                        透過「聯邦學習」技術，在絕對不洩漏個資的前提下，匯聚全台診所智慧，讓您的 OPPA 越用越聰明，聽懂在地口音。
+                                    </p>
+                                </div>
+
+                                <div className="bg-white p-8 rounded-2xl border border-slate-100 shadow-lg hover:shadow-xl transition duration-300 hover:-translate-y-1 group">
+                                    <div className="w-14 h-14 bg-emerald-50 rounded-xl flex items-center justify-center mb-6 group-hover:bg-emerald-100 transition">
+                                        <Icons.ClipboardPlus className="w-7 h-7 text-emerald-500" />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3 group-hover:text-teal-600 transition">Admission Note 生成</h3>
+                                    <p className="text-slate-500 leading-relaxed">
+                                        支援更複雜的住院病歷生成。從急/門診到病房，自動整理病史與檢查數值，大幅減輕主治醫師與住院醫師的文書負擔。
+                                    </p>
+                                </div>
+
+                                <div className="bg-white p-8 rounded-2xl border border-slate-100 shadow-lg hover:shadow-xl transition duration-300 hover:-translate-y-1 group">
+                                    <div className="w-14 h-14 bg-sky-50 rounded-xl flex items-center justify-center mb-6 group-hover:bg-sky-100 transition">
+                                        <Icons.FileAudio className="w-7 h-7 text-sky-500" />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3 group-hover:text-teal-600 transition">語音轉 Progress Note</h3>
+                                    <p className="text-slate-500 leading-relaxed">
+                                        巡房時不再手忙腳亂。醫師只需口述病人狀況變化，AI 自動轉化為標準格式的病程紀錄 (Progress Note)。
+                                    </p>
+                                </div>
+
+                                <div className="bg-white p-8 rounded-2xl border border-slate-100 shadow-lg hover:shadow-xl transition duration-300 hover:-translate-y-1 group">
+                                    <div className="w-14 h-14 bg-pink-50 rounded-xl flex items-center justify-center mb-6 group-hover:bg-pink-100 transition">
+                                        <Icons.Users className="w-7 h-7 text-pink-500" />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3 group-hover:text-teal-600 transition">護理交班紀錄</h3>
+                                    <p className="text-slate-500 leading-relaxed">
+                                        聽懂護理專業術語，協助護理師快速完成繁瑣的交班報告，減少超時工作，讓護理人員能準時下班。
+                                    </p>
+                                </div>
+                                
+                                <div className="bg-slate-50 p-8 rounded-2xl border border-dashed border-slate-300 flex flex-col items-center justify-center text-center opacity-70">
+                                    <div className="w-14 h-14 bg-slate-100 rounded-full flex items-center justify-center mb-4">
+                                        <span className="text-2xl font-bold text-slate-400">?</span>
+                                    </div>
+                                    <h3 className="text-lg font-bold text-slate-500 mb-2">更多功能開發中</h3>
+                                    <p className="text-sm text-slate-400">我們持續傾聽您的需求...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Pricing Section */}
+                    <section id="pricing" className="py-24 bg-white">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="text-center mb-16">
+                                <h2 className="text-4xl font-bold text-slate-900 mb-6">彈性方案，滿足不同診所需求</h2>
+                                <p className="text-xl text-slate-600 max-w-3xl mx-auto">
+                                    我們提供「硬體買斷」與「租購」兩種模式，讓您依照診所的財務規劃自由選擇。
+                                </p>
+                            </div>
+
+                            <div className="grid md:grid-cols-2 gap-8 max-w-5xl mx-auto">
+                                {/* Plan A */}
+                                <div className="relative group">
+                                    <div className="absolute inset-0 bg-teal-600 rounded-3xl blur-xl opacity-10 group-hover:opacity-20 transition duration-500"></div>
+                                    <div className="relative bg-white border border-slate-200 rounded-3xl p-8 shadow-xl flex flex-col h-full hover:-translate-y-1 transition duration-300">
+                                        <div className="inline-block bg-teal-100 text-teal-800 px-4 py-1 rounded-full text-sm font-bold mb-6 w-fit">方案 A：硬體買斷</div>
+                                        <div className="mb-6">
+                                            <div className="flex items-baseline">
+                                                <span className="text-4xl font-bold text-slate-900">NT$ 3,600</span>
+                                                <span className="text-slate-500 ml-2">/ 月</span>
+                                            </div>
+                                            <p className="text-slate-500 text-sm mt-2">軟體訂閱費 (年繳優惠 NT$ 39,900)</p>
+                                        </div>
+                                        
+                                        <div className="border-t border-slate-100 py-6 mb-6 flex-grow">
+                                            <p className="text-lg font-bold text-slate-800 mb-4">硬體費用：NT$ 49,900 <span className="text-sm font-normal text-slate-500">(一次性)</span></p>
+                                            <ul className="space-y-3">
+                                                <li className="flex items-start">
+                                                    <Icons.CheckCircle className="w-5 h-5 text-teal-600 mr-2 mt-0.5" />
+                                                    <span className="text-slate-600">擁有 OPPA 運算主機所有權</span>
+                                                </li>
+                                                <li className="flex items-start">
+                                                    <Icons.CheckCircle className="w-5 h-5 text-teal-600 mr-2 mt-0.5" />
+                                                    <span className="text-slate-600">無限次數 SOAP Note 生成</span>
+                                                </li>
+                                                <li className="flex items-start">
+                                                    <Icons.CheckCircle className="w-5 h-5 text-teal-600 mr-2 mt-0.5" />
+                                                    <span className="text-slate-600">適合長期穩定經營之診所</span>
+                                                </li>
+                                            </ul>
+                                        </div>
+
+                                        <button 
+                                            onClick={() => scrollToSection('contact')}
+                                            className="w-full bg-teal-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-teal-700 transition shadow-lg hover:shadow-teal-500/25"
+                                        >
+                                            選擇買斷方案
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* Plan B */}
+                                <div className="relative group">
+                                    <div className="absolute inset-0 bg-blue-600 rounded-3xl blur-xl opacity-10 group-hover:opacity-20 transition duration-500"></div>
+                                    <div className="relative bg-white border border-slate-200 rounded-3xl p-8 shadow-xl flex flex-col h-full hover:-translate-y-1 transition duration-300">
+                                        <div className="inline-block bg-blue-100 text-blue-800 px-4 py-1 rounded-full text-sm font-bold mb-6 w-fit">方案 B：輕鬆租購</div>
+                                        <div className="mb-6">
+                                            <div className="flex items-baseline">
+                                                <span className="text-4xl font-bold text-slate-900">NT$ 6,000</span>
+                                                <span className="text-slate-500 ml-2">/ 月</span>
+                                            </div>
+                                            <p className="text-slate-500 text-sm mt-2">月租費 (需綁約 24 個月)</p>
+                                        </div>
+                                        
+                                        <div className="border-t border-slate-100 py-6 mb-6 flex-grow">
+                                            <p className="text-lg font-bold text-slate-800 mb-4">建置費：NT$ 15,000 <span className="text-sm font-normal text-slate-500">(不可退)</span></p>
+                                            <ul className="space-y-3">
+                                                <li className="flex items-start">
+                                                    <Icons.CheckCircle className="w-5 h-5 text-blue-600 mr-2 mt-0.5" />
+                                                    <span className="text-slate-600">包含 OPPA 運算主機租購</span>
+                                                </li>
+                                                <li className="flex items-start">
+                                                    <Icons.CheckCircle className="w-5 h-5 text-blue-600 mr-2 mt-0.5" />
+                                                    <span className="text-slate-600">無限次數 SOAP Note 生成</span>
+                                                </li>
+                                                <li className="flex items-start">
+                                                    <Icons.CheckCircle className="w-5 h-5 text-blue-600 mr-2 mt-0.5" />
+                                                    <span className="text-slate-600">低初期投入，2年後轉方案A</span>
+                                                </li>
+                                            </ul>
+                                        </div>
+
+                                        <button 
+                                            onClick={() => scrollToSection('contact')}
+                                            className="w-full bg-white text-blue-600 border-2 border-blue-600 py-4 rounded-xl font-bold text-lg hover:bg-blue-50 transition"
+                                        >
+                                            選擇租購方案
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div className="mt-12 text-center">
+                                <div className="inline-flex items-center justify-center space-x-8 text-slate-500 bg-slate-50 px-8 py-4 rounded-2xl">
+                                    <span className="flex items-center"><Icons.CheckCircle className="w-4 h-4 mr-2 text-teal-600"/> 健保共識/Guideline 每季自動更新</span>
+                                    <span className="flex items-center"><Icons.CheckCircle className="w-4 h-4 mr-2 text-teal-600"/> 專人到府安裝教學</span>
+                                    <span className="flex items-center"><Icons.CheckCircle className="w-4 h-4 mr-2 text-teal-600"/> OPPA 聊天機器人</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* CTA / Contact Form */}
+                    <section id="contact" className="py-24 bg-slate-900 relative">
+                        <div className="absolute top-0 left-0 w-full h-full overflow-hidden">
+                            <div className="absolute w-96 h-96 bg-teal-500 rounded-full blur-[128px] opacity-20 -top-20 -left-20"></div>
+                            <div className="absolute w-96 h-96 bg-blue-500 rounded-full blur-[128px] opacity-20 bottom-0 right-0"></div>
+                        </div>
+
+                        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+                            <div className="text-center mb-12">
+                                <h2 className="text-3xl font-bold text-white mb-4">準備好體驗未來的看診方式了嗎？</h2>
+                                <p className="text-slate-400">填寫下方表格，我們將安排專人與您聯繫，提供免費的診間展示。</p>
+                            </div>
+
+                            <form onSubmit={handleSubmit} className="bg-white/10 backdrop-blur-md p-8 md:p-12 rounded-3xl border border-white/10 shadow-2xl">
+                                {formStatus === 'success' ? (
+                                    <div className="text-center py-12">
+                                        <div className="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-6">
+                                            <Icons.CheckCircle className="w-10 h-10 text-white" />
+                                        </div>
+                                        <h3 className="text-2xl font-bold text-white mb-2">預約成功！</h3>
+                                        <p className="text-slate-300">我們的專員將於 3 個月內與您聯繫。</p>
+                                        <button onClick={() => setFormStatus('idle')} className="mt-8 text-teal-400 hover:text-teal-300 underline">
+                                            填寫另一份
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="grid gap-6">
+                                        <div className="grid md:grid-cols-2 gap-6">
+                                            <div>
+                                                <label className="block text-sm font-medium text-slate-300 mb-2">醫師姓名</label>
+                                                <input 
+                                                    type="text" 
+                                                    name="name"
+                                                    required
+                                                    value={formData.name}
+                                                    onChange={handleInputChange}
+                                                    className="w-full bg-slate-800/50 border border-slate-700 rounded-lg px-4 py-3 text-white focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition"
+                                                    placeholder="萬人迷 醫師"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-sm font-medium text-slate-300 mb-2">診所名稱</label>
+                                                <input 
+                                                    type="text" 
+                                                    name="clinic"
+                                                    required
+                                                    value={formData.clinic}
+                                                    onChange={handleInputChange}
+                                                    className="w-full bg-slate-800/50 border border-slate-700 rounded-lg px-4 py-3 text-white focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition"
+                                                    placeholder="千萬人診所"
+                                                />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-slate-300 mb-2">聯絡電話</label>
+                                            <input 
+                                                type="tel" 
+                                                name="phone"
+                                                required
+                                                value={formData.phone}
+                                                onChange={handleInputChange}
+                                                className="w-full bg-slate-800/50 border border-slate-700 rounded-lg px-4 py-3 text-white focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition"
+                                                placeholder="0912-345-678"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-slate-300 mb-2">電子信箱</label>
+                                            <input 
+                                                type="email" 
+                                                name="email"
+                                                required
+                                                value={formData.email}
+                                                onChange={handleInputChange}
+                                                className="w-full bg-slate-800/50 border border-slate-700 rounded-lg px-4 py-3 text-white focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition"
+                                                placeholder="doctor@example.com"
+                                            />
+                                        </div>
+                                        {formStatus === 'error' && (
+                                            <p className="text-red-400 text-sm mt-2 text-center">
+                                                傳送失敗，請稍後再試。
+                                            </p>
+                                        )}
+                                        <button 
+                                            type="submit" 
+                                            disabled={formStatus === 'submitting'}
+                                            className="w-full bg-teal-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-teal-700 transition shadow-lg hover:shadow-teal-500/25 mt-4 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {formStatus === 'submitting' ? '傳送中...' : '送出預約申請'}
+                                        </button>
+                                    </div>
+                                )}
+                            </form>
+                        </div>
+                    </section>
+
+                    {/* Footer */}
+                    <footer className="bg-slate-950 text-slate-400 py-12 border-t border-slate-800">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="grid md:grid-cols-4 gap-8 mb-8">
+                                <div className="col-span-1 md:col-span-2">
+                                    <div className="flex items-center space-x-2 mb-4">
+                                        {/* Logo Image in Footer */}
+                                        <img 
+                                            src="oppa.png" 
+                                            alt="OPPA Logo" 
+                                            className="w-8 h-8 rounded-lg object-contain"
+                                            onError={(e) => {
+                                                e.target.onerror = null;
+                                                e.target.style.display = 'none';
+                                                e.target.nextSibling.style.display = 'flex';
+                                            }}
+                                        />
+                                        {/* Fallback Icon in Footer */}
+                                        <div className="w-8 h-8 bg-teal-600 rounded-lg flex items-center justify-center hidden">
+                                            <Icons.Cpu className="text-white w-5 h-5" />
+                                        </div>
+                                        <span className="text-xl font-bold text-white tracking-tight">OPPA<span className="text-teal-600">.AI</span></span>
+                                    </div>
+                                    <p className="text-sm max-w-sm">
+                                        專為台灣醫療環境打造的本地端 AI 解決方案。致力於讓醫師回歸醫療本質，提升醫病關係品質。
+                                    </p>
+                                </div>
+                                <div>
+                                    <h4 className="text-white font-bold mb-4">聯絡資訊</h4>
+                                    <ul className="space-y-2 text-sm">
+                                        <li>高雄市軟體科學園區</li>
+                                        <li>07-2345-6789</li>
+                                        <li>contact@oppa</li>
+                                    </ul>
+                                </div>
+                                <div>
+                                    <h4 className="text-white font-bold mb-4">連結</h4>
+                                    <ul className="space-y-2 text-sm">
+                                        <li><button onClick={() => scrollToSection('features')} className="hover:text-teal-400">功能特色</button></li>
+                                        <li><button onClick={() => scrollToSection('pricing')} className="hover:text-teal-400">價格方案</button></li>
+                                        <li><button onClick={() => scrollToSection('contact')} className="hover:text-teal-400">預約展示</button></li>
+                                        <li><a href="#" className="hover:text-teal-400">隱私權政策</a></li>
+                                    </ul>
+                                </div>
+                            </div>
+                            <div className="pt-8 border-t border-slate-800 text-center text-sm">
+                                &copy; 2025 Mxxx Pxxxx Ixxxx. All Rights Reserved. 專利字號申請中。
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<OPPA_LandingPage />);
+    </script>
+
+    <!-- OPPA 數位客服 Widget -->
+    <script src="chatbot-widget.js"></script>
+</body>
+</html>
+
