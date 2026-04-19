@@ -7,7 +7,7 @@
 (function () {
   // ── 設定區 ──────────────────────────────────────────────
   const CONFIG = {
-    apiEndpoint: "https://oppa-chatbot-api.your-domain.com/chat", // 替換為你的後端 URL
+    apiEndpoint: "PENDING", // 由 OPPA客服啟動.command 自動填入
     botName: "OPPA 助理",
     welcomeMessage: "您好！我是 OPPA AI 客服助理 👋\n有任何關於 OPPA 的問題，歡迎直接詢問！",
     themeColor: "#2563EB",
